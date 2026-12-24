@@ -1,0 +1,5 @@
+.env
+.env.*
+!.env.example
+team/bao-cao/*.log
+node_modules/
