@@ -23,3 +23,6 @@
 2026-12-24 - V-002 - QĐ-009: chưa có tài liệu, thiết kế với mock, tích hợp thật sau; báo Khoa
 2026-12-24 - V-002 - Khoa bàn giao docs/kien-truc.md (693 dòng), docs/api.md (632 dòng); D1–D11 dồn sang G2
 2026-12-24 - V-003 - Giao giao-dien-vy đặc tả UI 3 ứng dụng
+2026-12-24 - Chung - Push commit đầu tiên lên origin nhánh my-office (repo public, main giữ nguyên)
+2026-12-24 - Chung - QĐ-010: tự push lên my-office khi V-003 xong
+2026-12-24 - V-003 - Vy bàn giao docs/ui.md (62 màn hình, 38/38 P0); dừng chờ G2

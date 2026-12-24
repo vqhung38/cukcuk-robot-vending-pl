@@ -70,3 +70,6 @@ Chủ dự án **duyệt docs/spec.md bản nháp 6** (68 story, 38 P0). Q1–Q3
 
 ## QĐ-009 (2026-12-24) — Làm trước, tích hợp thật sau (chủ dự án)
 Hiện **chưa có tài liệu** máy LE308G-V và API đối tác (JetPay, Momo, MISA Hóa đơn, AMIS Kế toán, Lomas). Thiết kế và xử lý luồng trước theo giả định hợp lý, dùng **adapter + bộ mô phỏng (mock)**; **tích hợp thật làm sau** khi có tài liệu.
+
+## QĐ-010 (2026-12-24) — Push không cần duyệt khi V-003 xong
+Remote: github.com/vqhung38/cukcuk-robot-vending-pl (public), làm việc trên nhánh **my-office**; không động vào main/work. Khi V-003 (Vy, docs/ui.md) xong: Minh tự commit và push lên origin/my-office, không cần chủ dự án duyệt. Vẫn không commit bí mật (.env...) và không push nhánh khác.
