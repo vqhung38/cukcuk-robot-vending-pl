@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>CukCuk Vận hành - bản đồ thử</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:15px/20px -apple-system,BlinkMacSystemFont,Inter,Segoe UI,Roboto,sans-serif;color:#1c1c1e;background:#d0dcfb}
+#app{display:flex;flex-direction:column;height:100dvh;max-width:480px;margin:0 auto;background:#fff}
+#map{flex:1;min-height:200px}
+#sheet{max-height:52%;overflow:auto;padding:12px 16px calc(16px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;box-shadow:0 -6px 20px rgba(20,40,90,.16);z-index:500}
+button{font:inherit;font-weight:600;min-height:44px;border:0;border-radius:14px;padding:0 14px;background:#e8eefc;color:#163f99;cursor:pointer}
+button.on,button.main{background:#245fdf;color:#fff}
+button:disabled{opacity:.5}
+.row{display:flex;gap:8px;margin-top:10px}.row>button{flex:1;padding:0 6px}
+h1{font-size:20px;line-height:25px;margin:0;color:#163f99}
+.note{font-size:12px;line-height:16px;color:#454c5e;margin:4px 0}
+ol{list-style:none;margin:8px 0 0;padding:0}
+li{display:flex;gap:10px;padding:10px 0;border-top:1px solid #e3e8f4}
+li b{display:block}li span{font-size:13px;line-height:18px;color:#454c5e}
+.pin{width:28px;height:28px;flex:none;border-radius:14px;border:3px solid #fff;box-shadow:0 2px 8px rgba(20,40,90,.4);color:#fff;font-weight:700;font-size:13px;line-height:22px;text-align:center}
+#banner{position:absolute;left:12px;right:12px;top:12px;max-width:456px;margin:0 auto;z-index:600;background:#163f99;color:#fff;border-radius:18px;padding:12px 16px;box-shadow:0 6px 18px rgba(20,40,90,.3)}
+#banner strong{display:block;font-size:24px;line-height:30px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="banner" hidden aria-live="polite"><strong id="bDist"></strong><span id="bText"></span></div>
+  <div id="map"></div>
+  <div id="sheet">
+    <h1 id="sum">Đang tìm đường…</h1>
+    <p class="note" id="note">Trang thử. Điểm bán và vị trí là dữ liệu giả.</p>
+    <div id="plan">
+      <div class="row" id="sorts"></div>
+      <div class="row"><button class="main" id="start" disabled>Bắt đầu đi</button></div>
+      <ol id="list"></ol>
+    </div>
+    <div id="nav" hidden>
+      <div class="row"><button id="prev">← Bước trước</button><button class="main" id="next">Bước tiếp theo →</button></div>
+      <div class="row"><button id="end">Chuyển đến cuối</button><button id="exit">Thoát</button></div>
+    </div>
+  </div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// Dữ liệu giả: tên, mã, tọa độ đều chỉ để thử.
+const ORIGIN = [21.0285, 105.8048];
+const SITES = [
+  {code:'M101', name:'Điểm bán A', at:[21.0312,105.8125], status:'Ngừng phục vụ', color:'#a80010', pri:1, due:90},
+  {code:'M108', name:'Điểm bán B', at:[21.0368,105.7905], status:'Hạn chế', color:'#853a00', pri:2, due:60},
+  {code:'M103', name:'Điểm bán C', at:[21.0180,105.8150], status:'Mất kết nối', color:'#4b2a9e', pri:3, due:180},
+  {code:'M102', name:'Điểm bán D', at:[21.0240,105.7990], status:'Bình thường', color:'#12632f', pri:4, due:240},
+  {code:'M105', name:'Điểm bán E', at:[21.0450,105.8100], status:'Bình thường', color:'#12632f', pri:5, due:300}
+];
+const SORTS = [['pri','Ưu tiên'],['near','Gần → xa'],['far','Xa → gần'],['due','Hạn sớm']];
+const $ = (id) => document.getElementById(id);
+const map = L.map('map', {zoomControl:false}).setView(ORIGIN, 14);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19,
+  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+L.control.zoom({position:'topright'}).addTo(map);
+const layer = L.layerGroup().addTo(map);
+const me = L.circleMarker(ORIGIN, {radius:9, color:'#fff', weight:3, fillColor:'#245fdf', fillOpacity:1}).addTo(map);
+let sort = 'pri', stops = [], steps = [], step = 0, request = 0;
+
+const fm = (m) => m < 1000 ? Math.round(m / 5) * 5 + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
+const away = (s) => map.distance(ORIGIN, s.at);
+const order = () => [...SITES].sort((a, b) => sort === 'pri' ? a.pri - b.pri : sort === 'due' ? a.due - b.due : sort === 'near' ? away(a) - away(b) : away(b) - away(a));
+
+const TURN = {left:'Rẽ trái', right:'Rẽ phải', 'slight left':'Chếch trái', 'slight right':'Chếch phải',
+  'sharp left':'Ngoặt trái', 'sharp right':'Ngoặt phải', straight:'Đi thẳng', uturn:'Quay đầu'};
+function say(s, stop) {
+  const t = s.maneuver.type, road = s.name ? ' vào ' + s.name : '';
+  if (t === 'arrive') return 'Đến ' + stop.name + ' - ' + stop.code;
+  if (t === 'depart') return 'Xuất phát' + (s.name ? ' trên ' + s.name : '');
+  if (t === 'roundabout' || t === 'rotary') return 'Đi theo vòng xuyến' + road;
+  return (TURN[s.maneuver.modifier] || 'Đi tiếp') + road;
+}
+
+async function draw() {
+  const mine = ++request;
+  stops = order(); steps = [];
+  $('start').disabled = true; $('sum').textContent = 'Đang tìm đường…';
+  layer.clearLayers();
+  $('list').replaceChildren(...stops.map((s, i) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<div class="pin" style="background:${s.color}">${i + 1}</div><div><b>${s.name} - ${s.code}</b><span>${s.status} · cách ${fm(away(s))}</span></div>`;
+    return li;
+  }));
+  stops.forEach((s, i) => L.marker(s.at, {title: s.name, icon: L.divIcon({className:'', iconSize:[28,28], iconAnchor:[14,14],
+    html:`<div class="pin" style="background:${s.color}">${i + 1}</div>`})}).addTo(layer));
+  map.fitBounds(L.latLngBounds([ORIGIN, ...stops.map((s) => s.at)]), {padding:[30,30]});
+  const coords = [ORIGIN, ...stops.map((s) => s.at)].map((p) => p[1] + ',' + p[0]).join(';');
+  try {
+    const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=true`);
+    const data = await res.json();
+    if (mine !== request) return;
+    if (data.code !== 'Ok') throw new Error(data.code);
+    const route = data.routes[0];
+    L.geoJSON(route.geometry, {style:{color:'#245fdf', weight:6, opacity:.85}}).addTo(layer);
+    steps = route.legs.flatMap((leg, i) => leg.steps.map((s) => ({leg:i, m:s.distance, text:say(s, stops[i]),
+      at:[s.maneuver.location[1], s.maneuver.location[0]]})));
+    $('sum').textContent = fm(route.distance) + ' · khoảng ' + Math.ceil(route.duration / 60) + ' phút';
+    $('note').textContent = 'Đường phố thật, điểm bán giả. Thời gian ước tính cho ô tô, chưa tính giao thông.';
+    $('start').disabled = false;
+  } catch (e) {
+    if (mine !== request) return;
+    $('sum').textContent = 'Chưa tìm được đường';
+    $('note').textContent = 'Dịch vụ tìm đường miễn phí không phản hồi. Bấm lại một cách sắp xếp để thử lại.';
+  }
+}
+
+function show(i) {
+  step = Math.max(0, Math.min(i, steps.length - 1));
+  const s = steps[step];
+  $('bDist').textContent = s.m ? fm(s.m) : 'Đã đến nơi';
+  $('bText').textContent = s.text;
+  $('sum').textContent = 'Chặng ' + (s.leg + 1) + '/' + stops.length + ' · ' + stops[s.leg].name;
+  me.setLatLng(s.at).bringToFront(); map.setView(s.at, 17);
+  $('prev').disabled = step === 0; $('next').disabled = step === steps.length - 1;
+}
+function mode(on) {
+  $('banner').hidden = !on; $('nav').hidden = !on; $('plan').hidden = on; map.invalidateSize();
+}
+$('sorts').replaceChildren(...SORTS.map(([key, label]) => {
+  const b = document.createElement('button');
+  b.textContent = label; b.className = key === sort ? 'on' : ''; b.setAttribute('aria-pressed', key === sort);
+  b.onclick = () => { sort = key; [...$('sorts').children].forEach((x) => { x.className = x === b ? 'on' : ''; x.setAttribute('aria-pressed', x === b); }); draw(); };
+  return b;
+}));
+$('start').onclick = () => { mode(true); show(0); };
+$('next').onclick = () => show(step + 1);
+$('prev').onclick = () => show(step - 1);
+$('end').onclick = () => { const leg = steps[step].leg; show(steps.reduce((last, s, i) => s.leg === leg ? i : last, step)); };
+$('exit').onclick = () => { mode(false); me.setLatLng(ORIGIN); draw(); };
+draw();
+</script>
+</body>
+</html>
